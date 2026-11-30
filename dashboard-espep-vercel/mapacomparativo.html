@@ -1173,143 +1173,267 @@
         };
         
         window.gerarPDF = async () => {
-            const { jsPDF } = window.jspdf;
-            const doc = new jsPDF({ orientation: "l", unit: "mm", format: "a4" });
-            let y = 15;
-            const numeroProcesso = document.getElementById('tituloProcesso').innerText.replace('Processo:', '').trim();
-            const dataAtual = new Date().toLocaleDateString('pt-BR');
-            
-            // Capa
-            doc.setFillColor(13, 59, 102); doc.rect(0, 0, 297, 210, 'F'); doc.setTextColor(255, 255, 255); doc.setFontSize(22); doc.setFont(undefined, 'bold'); doc.text("RELATORIO DE ANALISE", 148, 55, { align: "center" }); doc.setFontSize(28); doc.text("MAPA COMPARATIVO", 148, 75, { align: "center" }); doc.setFontSize(24); doc.text("DE PRECOS", 148, 95, { align: "center" }); doc.setFontSize(12); doc.text("NOS TERMOS DA LEI Nº 14.133/2021", 148, 115, { align: "center" }); doc.setFontSize(10); doc.text("NOVA LEI DE LICITACOES E CONTRATOS ADMINISTRATIVOS", 148, 122, { align: "center" }); doc.setFontSize(11); doc.text("ESCOLA DE SERVICO PUBLICO DO ESTADO DA PARAIBA - ESPEP", 148, 145, { align: "center" }); doc.text(`Processo: ${numeroProcesso}`, 148, 155, { align: "center" }); doc.text(`Data: ${dataAtual}`, 148, 160, { align: "center" }); doc.setTextColor(0, 0, 0);
-            
-            // Pagina da tabela
-            doc.addPage(); y = 15; doc.setFillColor(13, 59, 102); doc.rect(0, 0, 297, 22, 'F'); doc.setTextColor(255, 255, 255); doc.setFontSize(11); doc.text("MAPA COMPARATIVO DE PRECOS - Art. 23, §1º da Lei 14.133/2021", 148, 14, { align: "center" }); doc.setTextColor(0, 0, 0); y = 28; doc.setFontSize(9); doc.setFont(undefined, 'bold'); doc.text("DADOS DO PROCESSO:", 14, y); doc.setFont(undefined, 'normal'); doc.text(`Numero: ${numeroProcesso}`, 14, y + 6); doc.text(`Orgao: ${document.getElementById('orgao')?.value || 'Nao informado'}`, 14, y + 12); doc.text(`Data de Emissao: ${dataAtual}`, 14, y + 18); y += 26;
-            
-            const body = [];
-            itens.forEach((item) => {
-                if (!item.cotacoes || item.cotacoes.length === 0) return;
-                const totais = item.cotacoes.map(c => c.valor * item.qtd);
-                const s = stats(totais);
-                const ranking = item.cotacoes.map(c => ({ ...c, total: c.valor * item.qtd, valorUnitario: c.valor })).sort((a, b) => a.total - b.total);
-                ranking.forEach((c, index) => { body.push([ (item.codigo || '-').substring(0, 8), item.descricao.length > 28 ? item.descricao.substring(0, 25) + '...' : item.descricao, item.qtd.toString(), (item.und || 'UN').substring(0, 3), c.empresa.length > 22 ? c.empresa.substring(0, 19) + '...' : c.empresa, c.cnpj, `R$ ${c.valorUnitario.toFixed(2)}`, `R$ ${c.total.toFixed(2)}`, (c.origem || '-').substring(0, 10), (index + 1).toString(), `R$ ${s.media.toFixed(2)}`, `R$ ${s.mediana.toFixed(2)}`, `R$ ${s.desvio.toFixed(2)}`, `R$ ${s.min.toFixed(2)}`, `R$ ${s.max.toFixed(2)}` ]); });
-            });
-            if (body.length > 0) { 
-                doc.autoTable({ startY: y, head: [["Cod", "Descricao", "Qtd", "Un", "Empresa", "CNPJ", "Unit", "Total", "Origem", "Rk", "Media", "Med", "Desv", "Min", "Max"]], body: body, styles: { fontSize: 6, cellPadding: 1.5 }, headStyles: { fillColor: [13, 59, 102], fontSize: 6 }, columnStyles: { 0: { cellWidth: 10 }, 1: { cellWidth: 38 }, 2: { cellWidth: 8 }, 3: { cellWidth: 7 }, 4: { cellWidth: 38 }, 5: { cellWidth: 25 }, 6: { cellWidth: 16 }, 7: { cellWidth: 16 }, 8: { cellWidth: 14 }, 9: { cellWidth: 6 }, 10: { cellWidth: 14 }, 11: { cellWidth: 12 }, 12: { cellWidth: 12 }, 13: { cellWidth: 14 }, 14: { cellWidth: 14 } }, margin: { left: 10, right: 10 } }); 
-                y = doc.lastAutoTable.finalY + 10;
-            }
-            
-            // Página do RANKING
-            doc.addPage(); y = 15; doc.setFillColor(13, 59, 102); doc.rect(0, 0, 297, 22, 'F'); doc.setTextColor(255, 255, 255); doc.setFontSize(11); doc.text("RANKING DAS EMPRESAS POR VALOR TOTAL", 148, 14, { align: "center" }); doc.setTextColor(0, 0, 0); y = 28;
-            
-            const empresasValoresPDF = new Map();
-            itens.forEach(item => {
-                if (item.cotacoes && item.cotacoes.length > 0) {
-                    item.cotacoes.forEach(cot => {
-                        const valorTotalItem = cot.valor * item.qtd;
-                        if (empresasValoresPDF.has(cot.empresa)) {
-                            empresasValoresPDF.set(cot.empresa, {
-                                total: empresasValoresPDF.get(cot.empresa).total + valorTotalItem,
-                                cnpj: cot.cnpj
-                            });
-                        } else {
-                            empresasValoresPDF.set(cot.empresa, {
-                                total: valorTotalItem,
-                                cnpj: cot.cnpj
-                            });
+            try {
+                const { jsPDF } = window.jspdf;
+                const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4", compress: true });
+                const W = 297, H = 210, navy = [13, 59, 102], blue = [31, 91, 145],
+                      teal = [18, 133, 139], green = [36, 142, 92], pale = [239, 245, 250],
+                      muted = [100, 116, 139], line = [220, 228, 236];
+                const numeroProcesso = document.getElementById('tituloProcesso').innerText.replace('Processo:', '').trim();
+                const orgao = document.getElementById('orgao')?.value || 'Não informado';
+                const dataAtual = new Date().toLocaleDateString('pt-BR');
+                const tipoContratacao = document.querySelector('input[name="tipoContratacao"]:checked')?.value || 'contrato';
+                const vencedorSelecionado = document.getElementById('vencedorSelect')?.value || '';
+
+                const money = v => `R$ ${Number(v || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
+                const safe = v => String(v ?? '-').replace(/[\r\n]+/g, ' ').trim();
+                const itensComCotacao = itens.filter(i => Array.isArray(i.cotacoes) && i.cotacoes.length);
+                const totalItens = itens.length;
+                const totalCotacoes = itens.reduce((n, i) => n + (i.cotacoes?.length || 0), 0);
+                const fornecedores = new Set(itens.flatMap(i => (i.cotacoes || []).map(c => c.empresa)));
+                const valoresMinimos = itensComCotacao.map(i => Math.min(...i.cotacoes.map(c => Number(c.valor) || 0)) * (Number(i.qtd) || 0));
+                const totalMenorPorItem = valoresMinimos.reduce((a, b) => a + b, 0);
+                const mediaReferencia = itensComCotacao.reduce((sum, i) => {
+                    const vals = i.cotacoes.map(c => Number(c.valor) || 0);
+                    return sum + (vals.reduce((a,b)=>a+b,0) / vals.length) * (Number(i.qtd) || 0);
+                }, 0);
+                const cobertura = totalItens ? Math.round(itensComCotacao.length / totalItens * 100) : 0;
+
+                const rankingMap = new Map();
+                itens.forEach(item => (item.cotacoes || []).forEach(c => {
+                    const total = (Number(c.valor) || 0) * (Number(item.qtd) || 0);
+                    const key = c.empresa;
+                    const current = rankingMap.get(key) || {nome: key, cnpj: c.cnpj || '-', total: 0, cotacoes: 0};
+                    current.total += total; current.cotacoes++;
+                    if (c.cnpj) current.cnpj = c.cnpj;
+                    rankingMap.set(key, current);
+                }));
+                const ranking = [...rankingMap.values()].sort((a,b) => a.total-b.total);
+                const fornecedorMenor = ranking[0];
+                const fornecedorEscolhido = vencedorSelecionado
+                    ? ranking.find(e => e.nome === vencedorSelecionado) : fornecedorMenor;
+                const vencedorTotal = fornecedorEscolhido?.total || 0;
+                const totalContrato = tipoContratacao === 'contrato' ? vencedorTotal * 12 : vencedorTotal;
+
+                const header = (title, subtitle='') => {
+                    doc.setFillColor(...navy); doc.rect(0, 0, W, 25, 'F');
+                    doc.setFillColor(...teal); doc.rect(0, 25, W, 1.5, 'F');
+                    doc.setTextColor(255,255,255); doc.setFont('helvetica','bold'); doc.setFontSize(14);
+                    doc.text(title, 14, 11);
+                    doc.setFont('helvetica','normal'); doc.setFontSize(8);
+                    if (subtitle) doc.text(subtitle, 14, 18);
+                    doc.setTextColor(35,48,63);
+                };
+                const card = (x,y,w,label,value,accent=blue,detail='') => {
+                    doc.setFillColor(255,255,255); doc.setDrawColor(...line); doc.roundedRect(x,y,w,27,3,3,'FD');
+                    doc.setFillColor(...accent); doc.roundedRect(x,y,2.5,27,1,1,'F');
+                    doc.setTextColor(...muted); doc.setFont('helvetica','bold'); doc.setFontSize(7);
+                    doc.text(label.toUpperCase(),x+7,y+7);
+                    doc.setTextColor(...navy); doc.setFontSize(15); doc.text(String(value),x+7,y+17);
+                    if (detail) { doc.setTextColor(...muted); doc.setFont('helvetica','normal'); doc.setFontSize(6.5); doc.text(detail,x+7,y+23); }
+                };
+                const section = (label,x,y) => {
+                    doc.setFillColor(...pale); doc.roundedRect(x,y,2.2,7,1,1,'F');
+                    doc.setTextColor(...navy); doc.setFont('helvetica','bold'); doc.setFontSize(9);
+                    doc.text(label,x+5,y+5.2);
+                };
+
+                // CAPA EXECUTIVA / DASHBOARD
+                doc.setFillColor(...navy); doc.rect(0,0,W,H,'F');
+                doc.setFillColor(...teal); doc.rect(0,0,7,H,'F');
+                doc.setTextColor(255,255,255); doc.setFont('helvetica','bold'); doc.setFontSize(10);
+                doc.text('ESPEP MASTER  |  COMPRAS PÚBLICAS',18,20);
+                doc.setFontSize(24); doc.text('PAINEL DE COTAÇÕES',18,43);
+                doc.setFont('helvetica','normal'); doc.setFontSize(10);
+                doc.text('Mapa comparativo e análise de preços',18,52);
+                doc.setDrawColor(75,115,151); doc.line(18,60,279,60);
+                doc.setFont('helvetica','bold'); doc.setFontSize(9); doc.text('PROCESSO',18,70);
+                doc.setFont('helvetica','normal'); doc.setFontSize(11); doc.text(safe(numeroProcesso),18,78);
+                doc.setFont('helvetica','bold'); doc.setFontSize(9); doc.text('ÓRGÃO / UNIDADE',105,70);
+                doc.setFont('helvetica','normal'); doc.setFontSize(10); doc.text(safe(orgao).substring(0,65),105,78);
+                doc.setFont('helvetica','bold'); doc.setFontSize(9); doc.text('EMISSÃO',235,70);
+                doc.setFont('helvetica','normal'); doc.setFontSize(10); doc.text(dataAtual,235,78);
+
+                const kpiY=91, kpiW=60, gap=5, kpiX=18;
+                const kpis=[
+                    ['ITENS CADASTRADOS',totalItens,blue],
+                    ['COTAÇÕES REGISTRADAS',totalCotacoes,teal],
+                    ['FORNECEDORES',fornecedores.size,[119,95,190]],
+                    ['ITENS COTADOS',`${cobertura}%`,green]
+                ];
+                kpis.forEach((k,i)=>{
+                    const x=kpiX+i*(kpiW+gap);
+                    doc.setFillColor(255,255,255); doc.roundedRect(x,kpiY,kpiW,31,3,3,'F');
+                    doc.setFillColor(...k[2]); doc.rect(x,kpiY, kpiW,2,'F');
+                    doc.setTextColor(...muted); doc.setFont('helvetica','bold'); doc.setFontSize(7); doc.text(k[0],x+5,kpiY+9);
+                    doc.setTextColor(...navy); doc.setFontSize(17); doc.text(String(k[1]),x+5,kpiY+23);
+                });
+                // Dashboard comparativo: menor estimado x média das cotações
+                doc.setFillColor(255,255,255); doc.roundedRect(18,132,158,55,3,3,'F');
+                doc.setTextColor(...navy); doc.setFont('helvetica','bold'); doc.setFontSize(9);
+                doc.text('ESTIMATIVA GLOBAL POR ITEM',25,142);
+                doc.setTextColor(...muted); doc.setFont('helvetica','normal'); doc.setFontSize(8);
+                doc.text('Soma do menor preço unitário de cada item × quantidade',25,149);
+                doc.setTextColor(...green); doc.setFont('helvetica','bold'); doc.setFontSize(16);
+                doc.text(money(totalMenorPorItem),25,163);
+                doc.setTextColor(...muted); doc.setFont('helvetica','normal'); doc.setFontSize(7);
+                doc.text(`Referência média calculada: ${money(mediaReferencia)}`,25,172);
+                doc.text(`Diferença estimada: ${money(Math.max(0,mediaReferencia-totalMenorPorItem))}`,25,180);
+
+                doc.setFillColor(255,255,255); doc.roundedRect(183,132,96,55,3,3,'F');
+                doc.setTextColor(...navy); doc.setFont('helvetica','bold'); doc.setFontSize(9);
+                doc.text('TOP FORNECEDORES',190,142);
+                const top = ranking.slice(0,4), maxVal = Math.max(...top.map(e=>e.total),1);
+                top.forEach((e,i)=>{
+                    const yy=151+i*8, barW=44*(e.total/maxVal);
+                    doc.setTextColor(60,72,86); doc.setFont('helvetica','normal'); doc.setFontSize(6.5);
+                    doc.text(`${i+1}. ${safe(e.nome).substring(0,18)}`,190,yy);
+                    doc.setFillColor(...pale); doc.roundedRect(190,yy+1,44,2,1,1,'F');
+                    doc.setFillColor(...(i===0?green:blue)); doc.roundedRect(190,yy+1,Math.max(1,barW),2,1,1,'F');
+                    doc.setTextColor(...muted); doc.setFontSize(6); doc.text(money(e.total),238,yy,{maxWidth:36});
+                });
+                doc.setTextColor(215,225,235); doc.setFont('helvetica','normal'); doc.setFontSize(7);
+                doc.text('Relatório de apoio à pesquisa de preços • Lei nº 14.133/2021',18,199);
+                doc.text('01',279,199,{align:'right'});
+
+                // TABELA 1: cotações, em colunas legíveis
+                doc.addPage(); header('MAPA COMPARATIVO | COTAÇÕES','Valores por item e fornecedor • destaque para o menor preço unitário');
+                const quoteRows=[];
+                itens.forEach((item,idx)=>{
+                    const cs=item.cotacoes||[];
+                    if(!cs.length) return;
+                    const vals=cs.map(c=>Number(c.valor)||0);
+                    const min=Math.min(...vals);
+                    [...cs].sort((a,b)=>(Number(a.valor)||0)-(Number(b.valor)||0)).forEach((c,pos)=>{
+                        quoteRows.push([
+                            String(idx+1),safe(item.codigo),safe(item.descricao),String(item.qtd??0),safe(item.und||'UN'),
+                            safe(c.empresa),safe(c.cnpj),money(c.valor),money((Number(c.valor)||0)*(Number(item.qtd)||0)),
+                            safe(c.origem||'Pesquisa'),pos===0?'MENOR':''
+                        ]);
+                    });
+                });
+                if(quoteRows.length){
+                    doc.autoTable({
+                        startY:31, head:[['Item','Código','Descrição do item','Qtd.','Un.','Fornecedor','CNPJ','Preço unit.','Total item','Fonte','Class.']],
+                        body:quoteRows, theme:'striped',
+                        styles:{font:'helvetica',fontSize:7.2,cellPadding:2.2,textColor:[45,55,72],lineColor:line,lineWidth:.15,overflow:'linebreak',valign:'middle'},
+                        headStyles:{fillColor:navy,textColor:255,fontStyle:'bold',fontSize:7.1,cellPadding:2.5},
+                        alternateRowStyles:{fillColor:[247,250,252]},
+                        columnStyles:{
+                            0:{cellWidth:10,halign:'center'},1:{cellWidth:17},2:{cellWidth:53},
+                            3:{cellWidth:12,halign:'right'},4:{cellWidth:10,halign:'center'},
+                            5:{cellWidth:37},6:{cellWidth:27},7:{cellWidth:23,halign:'right'},
+                            8:{cellWidth:25,halign:'right'},9:{cellWidth:24},10:{cellWidth:16,halign:'center'}
+                        },
+                        margin:{left:10,right:10,top:31,bottom:15},
+                        didParseCell:data=>{
+                            if(data.section==='body' && data.column.index===10 && data.cell.raw==='MENOR'){
+                                data.cell.styles.fillColor=[225,246,235]; data.cell.styles.textColor=green; data.cell.styles.fontStyle='bold';
+                            }
+                        },
+                        didDrawPage:()=>{}
+                    });
+                } else {
+                    doc.setFontSize(10); doc.setTextColor(...muted); doc.text('Ainda não existem cotações registradas para este processo.',14,42);
+                }
+
+                // TABELA 2: resumo estatístico por item, em folha própria
+                doc.addPage(); header('ANÁLISE ESTATÍSTICA | POR ITEM','Estatísticas calculadas sobre preços unitários informados para cada item');
+                const statsRows=[];
+                itens.forEach((item,idx)=>{
+                    const vals=(item.cotacoes||[]).map(c=>Number(c.valor)||0).sort((a,b)=>a-b);
+                    if(!vals.length) return;
+                    const avg=vals.reduce((a,b)=>a+b,0)/vals.length;
+                    const med=vals.length%2?vals[(vals.length-1)/2]:(vals[vals.length/2-1]+vals[vals.length/2])/2;
+                    const sd=Math.sqrt(vals.reduce((a,b)=>a+Math.pow(b-avg,2),0)/vals.length);
+                    statsRows.push([idx+1,safe(item.codigo),safe(item.descricao),vals.length,money(avg),money(med),money(sd),money(vals[0]),money(vals[vals.length-1]),money(vals[0]*(Number(item.qtd)||0))]);
+                });
+                doc.autoTable({
+                    startY:32,head:[['Item','Código','Descrição','Nº cot.','Média unit.','Mediana','Desvio padrão','Mínimo','Máximo','Total mínimo']],
+                    body:statsRows,theme:'striped',
+                    styles:{font:'helvetica',fontSize:7.5,cellPadding:2.5,textColor:[45,55,72],lineColor:line,lineWidth:.15,overflow:'linebreak',valign:'middle'},
+                    headStyles:{fillColor:navy,textColor:255,fontStyle:'bold',fontSize:7.2},
+                    alternateRowStyles:{fillColor:[247,250,252]},
+                    columnStyles:{0:{cellWidth:12,halign:'center'},1:{cellWidth:20},2:{cellWidth:65},3:{cellWidth:14,halign:'center'},4:{cellWidth:27,halign:'right'},5:{cellWidth:25,halign:'right'},6:{cellWidth:27,halign:'right'},7:{cellWidth:25,halign:'right'},8:{cellWidth:25,halign:'right'},9:{cellWidth:28,halign:'right'}},
+                    margin:{left:10,right:10,top:32,bottom:15}
+                });
+                const noteY=doc.lastAutoTable.finalY+7;
+                if(noteY<185){
+                    doc.setFillColor(...pale); doc.roundedRect(12,noteY,273,12,2,2,'F');
+                    doc.setFont('helvetica','normal'); doc.setFontSize(7); doc.setTextColor(...muted);
+                    doc.text('Nota: média, mediana e desvio padrão referem-se ao preço unitário. O total mínimo considera quantidade × menor preço unitário.',17,noteY+7.5);
+                }
+
+                // RANKING DE FORNECEDORES
+                doc.addPage(); header('CLASSIFICAÇÃO DOS FORNECEDORES','Somatório dos valores cotados nos itens em que cada fornecedor participou');
+                const rankRows=ranking.map((e,i)=>[`${i+1}º`,e.nome,e.cnpj,e.cotacoes,money(e.total),i===0?'MENOR SOMA':'']);
+                if(rankRows.length){
+                    doc.autoTable({
+                        startY:34,head:[['Posição','Fornecedor','CNPJ','Cotações','Valor acumulado','Resultado']],
+                        body:rankRows,theme:'striped',
+                        styles:{fontSize:9,cellPadding:3.5,textColor:[45,55,72],lineColor:line,lineWidth:.15},
+                        headStyles:{fillColor:navy,textColor:255,fontStyle:'bold'},
+                        alternateRowStyles:{fillColor:[247,250,252]},
+                        columnStyles:{0:{cellWidth:20,halign:'center'},1:{cellWidth:85},2:{cellWidth:45},3:{cellWidth:25,halign:'center'},4:{cellWidth:45,halign:'right'},5:{cellWidth:45,halign:'center'}},
+                        margin:{left:18,right:18,top:34,bottom:15},
+                        didParseCell:data=>{
+                            if(data.section==='body' && data.row.index===0){
+                                data.cell.styles.fillColor=[225,246,235]; data.cell.styles.textColor=green; data.cell.styles.fontStyle='bold';
+                            }
                         }
                     });
+                    const finalY=doc.lastAutoTable.finalY+10;
+                    if(finalY<178){
+                        doc.setFillColor(...pale); doc.roundedRect(18,finalY,261,25,3,3,'F');
+                        doc.setTextColor(...navy); doc.setFont('helvetica','bold'); doc.setFontSize(9);
+                        doc.text('MENOR VALOR ACUMULADO',25,finalY+8);
+                        doc.setFontSize(14); doc.setTextColor(...green);
+                        doc.text(`${safe(fornecedorMenor?.nome)}  |  ${money(fornecedorMenor?.total)}`,25,finalY+18);
+                    }
+                }else{
+                    doc.setFontSize(10); doc.text('Não há fornecedores para classificar.',14,42);
                 }
-            });
-            
-            if (empresasValoresPDF.size > 0) {
-                const rankingArrayPDF = Array.from(empresasValoresPDF.entries())
-                    .map(([nome, dados]) => ({ nome, cnpj: dados.cnpj, total: dados.total }))
-                    .sort((a, b) => a.total - b.total);
-                
-                const rankingBody = rankingArrayPDF.map((emp, idx) => {
-                    const posicao = idx + 1;
-                    let posicaoTexto = `${posicao}º`;
-                    if (posicao === 1) posicaoTexto = "1º (VENCEDOR)";
-                    return [posicaoTexto, emp.nome, emp.cnpj, `R$ ${formatarMoeda(emp.total)}`];
-                });
-                
-                doc.autoTable({
-                    startY: y,
-                    head: [["Posição", "Empresa", "CNPJ", "Valor Total (R$)"]],
-                    body: rankingBody,
-                    styles: { fontSize: 10, cellPadding: 4 },
-                    headStyles: { fillColor: [13, 59, 102], fontSize: 10, fontStyle: 'bold' },
-                    alternateRowStyles: { fillColor: [245, 245, 245] },
-                    margin: { left: 30, right: 30 }
-                });
-                
-                y = doc.lastAutoTable.finalY + 15;
-                
-                if (rankingArrayPDF.length > 0) {
-                    doc.setFillColor(39, 174, 96);
-                    doc.rect(60, y, 180, 20, 'F');
-                    doc.setTextColor(255, 255, 255);
-                    doc.setFontSize(10);
-                    doc.setFont(undefined, 'bold');
-                    doc.text(`FORNECEDOR COM MENOR PRECO: ${rankingArrayPDF[0].nome}`, 150, y + 13, { align: "center" });
-                    y += 30;
-                    doc.setTextColor(0, 0, 0);
+
+                // JUSTIFICATIVA / ASSINATURA
+                doc.addPage(); header('CONCLUSÃO E RESPONSÁVEL','Registro de apoio à instrução do processo de contratação');
+                let y=37;
+                const resumoTexto = `O levantamento reuniu ${totalCotacoes} cotação(ões), distribuídas entre ${fornecedores.size} fornecedor(es), para ${itensComCotacao.length} item(ns) com preços informados. A estimativa pelo menor preço unitário de cada item, multiplicado pelas respectivas quantidades, totaliza ${money(totalMenorPorItem)}.`;
+                doc.setFont('helvetica','normal'); doc.setFontSize(10); doc.setTextColor(45,55,72);
+                const resumoLines=doc.splitTextToSize(resumoTexto,265); doc.text(resumoLines,16,y); y+=resumoLines.length*5+9;
+                section('CRITÉRIO E RESULTADO',16,y); y+=12;
+                const conclusao = vencedorSelecionado
+                    ? `Fornecedor selecionado no sistema: ${vencedorSelecionado}. Valor acumulado das cotações registradas: ${money(vencedorTotal)}.`
+                    : `Fornecedor com menor soma registrada: ${safe(fornecedorMenor?.nome||'Não definido')}. Valor acumulado: ${money(fornecedorMenor?.total||0)}.`;
+                doc.setFontSize(9); doc.text(doc.splitTextToSize(conclusao,265),16,y); y+=17;
+                const regime = tipoContratacao==='contrato'?'Contrato com projeção de 12 meses (conforme configuração do sistema).':'Dispensa de licitação (conforme configuração do sistema).';
+                doc.text(doc.splitTextToSize(regime,265),16,y); y+=18;
+                doc.setDrawColor(...line); doc.line(75,y+15,222,y+15);
+                doc.setTextColor(...navy); doc.setFont('helvetica','bold'); doc.setFontSize(10);
+                doc.text(safe(assinatura.nome||'Responsável pela análise'),148.5,y+21,{align:'center'});
+                doc.setFont('helvetica','normal'); doc.setFontSize(8); doc.setTextColor(...muted);
+                doc.text(`Cargo: ${safe(assinatura.cargo||'________________________')}`,148.5,y+28,{align:'center'});
+                doc.text(`Matrícula: ${safe(assinatura.matricula||'________________')}`,148.5,y+34,{align:'center'});
+                doc.text(`Setor: ${safe(assinatura.setor||'________________________')}`,148.5,y+40,{align:'center'});
+                doc.text(`Data: ${dataAtual}`,148.5,y+46,{align:'center'});
+                doc.setFontSize(7); doc.text('Documento gerado pelo ESPEP MASTER. Conferir os dados e a fundamentação do processo antes da assinatura.',16,196);
+
+                // Rodapé consistente e paginação em todas as páginas
+                const pages=doc.internal.getNumberOfPages();
+                for(let p=2;p<=pages;p++){
+                    doc.setPage(p);
+                    doc.setDrawColor(...line); doc.line(10,202,287,202);
+                    doc.setTextColor(...muted); doc.setFont('helvetica','normal'); doc.setFontSize(7);
+                    doc.text(`ESPEP MASTER  •  Processo ${safe(numeroProcesso)}`,10,206);
+                    doc.text(`Página ${String(p).padStart(2,'0')} de ${String(pages).padStart(2,'0')}`,287,206,{align:'right'});
                 }
-            } else {
-                doc.setFontSize(10);
-                doc.text("Nenhuma empresa cadastrada no processo.", 148, y, { align: "center" });
-                y += 20;
+                doc.save(`Mapa_Cotacoes_${numeroProcesso.replace(/[^a-zA-Z0-9_-]/g,'_')}.pdf`);
+                showAlert('PDF profissional gerado com dashboard, tabelas organizadas e paginação!', 'success');
+            } catch (error) {
+                console.error('Erro ao gerar PDF:', error);
+                showAlert('Não foi possível gerar o PDF: ' + (error?.message || error), 'error');
             }
-            
-            // Pagina de justificativa
-            doc.addPage(); y = 15; doc.setFillColor(13, 59, 102); doc.rect(0, 0, 297, 22, 'F'); doc.setTextColor(255, 255, 255); doc.setFontSize(11); doc.text("JUSTIFICATIVA DA CONTRATACAO - LEI No 14.133/2021", 148, 14, { align: "center" }); doc.setTextColor(0, 0, 0); y = 28;
-            const vencedor = document.getElementById('vencedorSelect').value;
-            const tipoContratacao = document.querySelector('input[name="tipoContratacao"]:checked').value;
-            let totalGeral = 0; itens.forEach(item => { item.cotacoes.forEach(cot => { totalGeral += cot.valor * item.qtd; }); });
-            
-            doc.setFontSize(9); doc.setFont(undefined, 'bold'); doc.text("DO CRITERIO DE JULGAMENTO:", 14, y); y += 5; doc.setFontSize(8); doc.setFont(undefined, 'normal'); doc.text("Com fundamento no Art. 26, inciso I da Lei no 14.133/2021, adotou-se o criterio de julgamento", 14, y); y += 4; doc.text("pelo MENOR PRECO, considerando a proposta mais vantajosa para a Administracao Publica.", 14, y); y += 10; doc.setFontSize(9); doc.setFont(undefined, 'bold'); doc.text("DA ANALISE DAS PROPOSTAS:", 14, y); y += 5; doc.setFontSize(8); doc.setFont(undefined, 'normal');
-            let justificativa = "";
-            if (tipoContratacao === 'contrato' && vencedor) {
-                const { total: totalVencedor } = calcularValorFornecedor(vencedor);
-                const totalContrato = totalVencedor * 12;
-                const economiaPercentual = totalGeral > 0 ? ((totalGeral - totalVencedor) / totalGeral * 100).toFixed(2) : "0";
-                justificativa = `Apos analise criteriosa das propostas apresentadas no Mapa Comparativo de Precos, verifica-se que a empresa ${vencedor} apresentou o menor preco global, totalizando R$ ${formatarMoeda(totalVencedor)} para o periodo inicial de contratacao.\n\nConsiderando a contratacao por 12 (doze) meses, conforme Art. 28 da Lei 14.133/2021, o valor total do contrato sera de R$ ${formatarMoeda(totalContrato)}, representando uma economia estimada de ${economiaPercentual}% em relacao a media do mercado.\n\nA proposta apresenta-se como a mais vantajosa para a Administracao Publica, atendendo aos principios constitucionais da economicidade, eficiencia e vantajosidade, nos termos da Lei no 14.133/2021.`;
-            } else if (tipoContratacao === 'dispensa') {
-                justificativa = `Apos analise das propostas apresentadas, verifica-se que a empresa ${vencedor || "o fornecedor melhor classificado"} apresentou o menor preco global, sendo considerada a proposta mais vantajosa para a Administracao Publica.\n\nTrata-se de processo de dispensa de licitacao fundamentada no Art. 75 da Lei no 14.133/2021, onde nao ha previsao de contrato com vigencia prolongada, aplicando-se o regime de N/A (Nao se Aplica) para fins de estimativa de contrato plurianual.\n\nA proposta atende aos requisitos legais de economicidade e eficiencia, sendo a mais vantajosa para a Administracao no contexto da dispensa licitatoria.`;
-            } else { justificativa = `Apos analise das propostas apresentadas, verifica-se que a empresa ${vencedor || "o fornecedor melhor classificado"} apresentou o menor preco global, sendo considerada a proposta mais vantajosa para a Administracao Publica, nos termos da Lei no 14.133/2021.`; }
-            const splitText = doc.splitTextToSize(justificativa, 265); doc.text(splitText, 14, y); y += splitText.length * 4 + 12;
-            doc.setFontSize(9); doc.setFont(undefined, 'bold'); doc.text("FUNDAMENTACAO LEGAL:", 14, y); y += 5; doc.setFontSize(7); doc.setFont(undefined, 'normal');
-            const fundamentacao = `- Lei no 14.133/2021 - Nova Lei de Licitacoes e Contratos Administrativos\n- Art. 23, §1o - Mapa Comparativo de Precos\n- Art. 26, inciso I - Criterio de Julgamento pelo Menor Preco\n- Art. 28 - Contratos Administrativos\n- Art. 75 - Hipoteses de Dispensa de Licitacao\n- Principios da Economicidade, Eficiencia e Vantajosidade (Art. 5o)`;
-            const splitFund = doc.splitTextToSize(fundamentacao, 265); doc.text(splitFund, 14, y); y += splitFund.length * 4 + 15;
-            
-            // Assinatura
-            doc.setDrawColor(0);
-            doc.setLineWidth(0.5);
-            doc.line(80, y, 220, y);
-            
-            doc.setFontSize(10);
-            doc.setFont(undefined, 'bold');
-            doc.setTextColor(0, 0, 0);
-            doc.text(assinatura.nome || "_________________________", 150, y + 5, { align: "center" });
-            
-            doc.setFontSize(9);
-            doc.setFont(undefined, 'normal');
-            doc.text(`Cargo: ${assinatura.cargo || "_________________________"}`, 150, y + 12, { align: "center" });
-            doc.text(`Matricula: ${assinatura.matricula || "_________________________"}`, 150, y + 19, { align: "center" });
-            doc.text(`Setor: ${assinatura.setor || "_________________________"}`, 150, y + 26, { align: "center" });
-            doc.text(`Data: ${dataAtual}`, 150, y + 33, { align: "center" });
-            
-            y = y + 45;
-            
-            // Rodape
-            doc.setFontSize(6);
-            doc.setTextColor(128, 128, 128);
-            doc.text("Documento gerado pelo Sistema ESPEP MASTER em conformidade com a Lei no 14.133/2021", 148, 200, { align: "center" });
-            doc.text(`Pagina ${doc.internal.getNumberOfPages()}`, 280, 200);
-            doc.save(`Relatorio_${numeroProcesso.replace(/\//g, '_')}_Lei14133.pdf`);
-            showAlert('PDF gerado com sucesso conforme Lei 14.133/2021!', 'success');
         };
-        
+
         window.voltar = () => {
             document.getElementById('telaMapa').classList.add('hidden');
             document.getElementById('telaProcessos').classList.remove('hidden');
